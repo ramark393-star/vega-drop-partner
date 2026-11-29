@@ -1,6 +1,6 @@
 
-name: Build VEGA DROP Android
-
+      - name: Copy Firebase config
+        run: cp lib/google-services.json android/app/google-services.json
 on:
   workflow_dispatch:
   push:
