@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "634202992999",
+    "project_id": "vega-drop",
+    "storage_bucket": "vega-drop.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:634202992999:android:74acd02d506493525f3fc2",
+        "android_client_info": {
+          "package_name": "com.vega.drop.vega_drop_partner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDeKN2owynjjUZhgv17Vner7WN64AFb-Pw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
