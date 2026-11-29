@@ -1,6 +1,6 @@
 
-      - name: Copy Firebase config
-        run: cp lib/google-services.json android/app/google-services.json
+name: Build VEGA DROP Android
+
 on:
   workflow_dispatch:
   push:
@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -23,6 +24,12 @@ jobs:
 
       - name: Create Android project
         run: flutter create --platforms=android --org com.vega.drop .
+
+      - name: Copy Firebase config
+        run: |
+          test -f lib/google-services.json
+          mkdir -p android/app
+          cp lib/google-services.json android/app/google-services.json
 
       - name: Get packages
         run: flutter pub get
