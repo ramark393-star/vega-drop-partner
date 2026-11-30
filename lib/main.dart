@@ -1,17 +1,21 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await Firebase.initializeApp();
-  } catch (e) {}
+    await FirebaseAuth.instance.signInAnonymously();
+  } catch (e) {
+    debugPrint('Firebase init error: $e');
+  }
   runApp(const VegaDropApp());
 }
-
-const navy = Color(0xFF142F46);
-const gold = Color(0xFFF6C445);
-const green = Color(0xFF18865B);
 
 class VegaDropApp extends StatelessWidget {
   const VegaDropApp({super.key});
@@ -20,16 +24,9 @@ class VegaDropApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'VEGA DROP Partner',
-      debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        primarySwatch: Colors.indigo,
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: navy),
-        scaffoldBackgroundColor: const Color(0xFFF5F7FA),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: navy,
-          foregroundColor: Colors.white,
-          centerTitle: false,
-        ),
       ),
       home: const PartnerHomePage(),
     );
@@ -44,200 +41,196 @@ class PartnerHomePage extends StatefulWidget {
 }
 
 class _PartnerHomePageState extends State<PartnerHomePage> {
-  bool isOnline = false;
-  int selectedTab = 0;
-  bool accepted = false;
-  bool pickedUp = false;
-  bool delivered = false;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseStorage _storage = FirebaseStorage.instance;
+  final ImagePicker _picker = ImagePicker();
 
-  void showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+  User? _user;
+  bool _isLoading = false;
+  String _statusMessage = '';
+
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _vehicleController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _signInAnonymously();
+  }
+
+  Future<void> _signInAnonymously() async {
+    try {
+      UserCredential credential = await _auth.signInAnonymously();
+      setState(() {
+        _user = credential.user;
+        _statusMessage = 'Signed in anonymously: ${_user?.uid}';
+      });
+    } catch (e) {
+      setState(() {
+        _statusMessage = 'Auth Error: $e';
+      });
+    }
+  }
+
+  Future<void> _uploadDocument(String docType) async {
+    if (_user == null) return;
+    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+    if (image == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _statusMessage = 'Uploading $docType...';
+    });
+
+    try {
+      File file = File(image.path);
+      Reference ref = _storage.ref().child('partners/${_user!.uid}/$docType.jpg');
+      UploadTask uploadTask = ref.putFile(file);
+      TaskSnapshot snapshot = await uploadTask;
+      String downloadUrl = await snapshot.ref.getDownloadURL();
+
+      await _firestore.collection('partners').doc(_user!.uid).set({
+        'documents.$docType': downloadUrl,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      setState(() {
+        _statusMessage = '$docType uploaded successfully!';
+      });
+    } catch (e) {
+      setState(() {
+        _statusMessage = 'Upload Error ($docType): $e';
+      });
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _savePartnerProfile() async {
+    if (_user == null) return;
+    setState(() {
+      _isLoading = true;
+      _statusMessage = 'Saving profile...';
+    });
+
+    try {
+      await _firestore.collection('partners').doc(_user!.uid).set({
+        'uid': _user!.uid,
+        'name': _nameController.text,
+        'phone': _phoneController.text,
+        'vehicleNumber': _vehicleController.text,
+        'isOnline': true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      setState(() {
+        _statusMessage = 'Partner profile saved successfully!';
+      });
+    } catch (e) {
+      setState(() {
+        _statusMessage = 'Save Profile Error: $e';
+      });
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _updateOrderStatus(String orderId, String status) async {
+    if (_user == null) return;
+    try {
+      await _firestore.collection('orders').doc(orderId).set({
+        'orderId': orderId,
+        'partnerId': _user!.uid,
+        'status': status,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      setState(() {
+        _statusMessage = 'Order $orderId status updated to $status';
+      });
+    } catch (e) {
+      setState(() {
+        _statusMessage = 'Update Order Error: $e';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      dashboard(),
-      earningsPage(),
-      profilePage(),
-    ];
-
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('VEGA DROP', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-            Text('PARTNER • విజయవాడ', style: TextStyle(fontSize: 11, color: Colors.white70)),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Notifications',
-            onPressed: () => showMessage('కొత్త నోటిఫికేషన్లు లేవు • No new notifications'),
-            icon: Icon(Icons.notifications_outlined),
-          ),
-        ],
+        title: const Text('VEGA DROP Partner Portal'),
       ),
-      body: pages[selectedTab],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedTab,
-        onDestinationSelected: (index) => setState(() => selectedTab = index),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'Earnings'),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
-        ],
-      ),
-    );
-  }
-
-  Widget dashboard() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: navy,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('నమస్కారం, Partner! / Hello, Partner!',
-                style: TextStyle(color: Colors.white70, fontSize: 14)),
-              const SizedBox(height: 8),
-              const Text('Ready to deliver?',
-                style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(isOnline ? 'ఆన్‌లైన్ • Online' : 'ఆఫ్‌లైన్ • Offline',
-                    style: TextStyle(color: isOnline ? gold : Colors.white70, fontWeight: FontWeight.bold)),
-                  Switch(
-                    value: isOnline,
-                    activeColor: gold,
-                    onChanged: (v) => setState(() {
-                      isOnline = v;
-                      showMessage(v ? 'మీరు ఆన్‌లైన్‌లోకి వచ్చారు' : 'మీరు ఆఫ్‌లైన్‌లోకి వెళ్లారు');
-                    }),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (!isOnline)
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: const Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(
-                child: Text(
-                  'ఆర్డర్లు స్వీకరించడానికి ఆన్‌లైన్ స్విచ్ ఆన్ చేయండి\nTurn on online switch to start receiving orders.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey),
-                ),
-              ),
-            ),
-          )
-        else
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('ప్రస్తుత ఆర్డర్ • Active Order',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: navy)),
-                  const Divider(height: 24),
-                  const Text('Order #VD-8942', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 6),
-                  const Text('పికప్: బెసెంట్ రోడ్డు, విజయవాడ', style: TextStyle(color: Colors.black87)),
-                  const Text('డ్రాప్: బందర్ రోడ్డు, విజయవాడ', style: TextStyle(color: Colors.black87)),
-                  const SizedBox(height: 12),
-                  const Text('సంపాదన • Payout: ₹145', style: TextStyle(fontWeight: FontWeight.bold, color: green, fontSize: 16)),
+                  Text(_statusMessage, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
                   const SizedBox(height: 16),
-                  if (!accepted)
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: navy, foregroundColor: Colors.white),
-                      onPressed: () => setState(() {
-                        accepted = true;
-                        showMessage('ఆర్డర్ స్వీకరించబడింది • Order accepted');
-                      }),
-                      child: const Text('ఆర్డర్ అంగీకరించు • Accept Order'),
-                    )
-                  else ...[
-                    CheckboxListTile(
-                      value: pickedUp,
-                      title: const Text('ఆర్డర్ పికప్ చేయబడింది • Item Picked Up'),
-                      onChanged: (v) => setState(() => pickedUp = v ?? false),
-                    ),
-                    CheckboxListTile(
-                      value: delivered,
-                      enabled: pickedUp,
-                      title: const Text('డెలివరీ పూర్తయింది • Item Delivered'),
-                      onChanged: (v) => setState(() {
-                        delivered = v ?? false;
-                        if (delivered) {
-                          showMessage('డెలివరీ విజయవంతంగా పూర్తయింది! • Order Completed!');
-                        }
-                      }),
-                    ),
-                  ],
+                  const Text('Partner Profile', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  TextField(controller: _nameController, decoration: const InputDecoration(labelText: 'Full Name')),
+                  TextField(controller: _phoneController, decoration: const InputDecoration(labelText: 'Phone Number')),
+                  TextField(controller: _vehicleController, decoration: const InputDecoration(labelText: 'Vehicle Number')),
+                  const SizedBox(height: 10),
+                  ElevatedButton(
+                    onPressed: _savePartnerProfile,
+                    child: const Text('Save Profile to Firestore'),
+                  ),
+                  const Divider(height: 32),
+                  const Text('Document Uploads (Firebase Storage)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () => _uploadDocument('profile_photo'),
+                        icon: const Icon(Icons.person),
+                        label: const Text('Profile Photo'),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () => _uploadDocument('aadhaar'),
+                        icon: const Icon(Icons.badge),
+                        label: const Text('Aadhaar Card'),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () => _uploadDocument('driving_license'),
+                        icon: const Icon(Icons.drive_eta),
+                        label: const Text('Driving License'),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () => _uploadDocument('vehicle_rc'),
+                        icon: const Icon(Icons.description),
+                        label: const Text('Vehicle RC'),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 32),
+                  const Text('Order Management', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Row(
+                    children: [
+                      ElevatedButton(
+                        onPressed: () => _updateOrderStatus('ORDER_101', 'ACCEPTED'),
+                        child: const Text('Accept Order'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () => _updateOrderStatus('ORDER_101', 'DELIVERED'),
+                        child: const Text('Deliver Order'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-          ),
-      ],
-    );
-  }
-
-  Widget earningsPage() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: const [
-        Card(
-          child: ListTile(
-            title: Text('ఈరోజు సంపాదన • Today\'s Earnings'),
-            subtitle: Text('₹680 • 5 డెలివరీలు'),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            title: Text('ఈ వారం సంపాదన • Weekly Earnings'),
-            subtitle: Text('₹4,250 • 31 డెలివరీలు'),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget profilePage() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: const [
-        Card(
-          child: ListTile(
-            leading: Icon(Icons.person),
-            title: Text('రమేష్ వర్మ • Ramesh Varma'),
-            subtitle: Text('ID: VD-PARTNER-409'),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: Icon(Icons.two_wheeler),
-            title: Text('వాహనం • Vehicle'),
-            subtitle: Text('AP 16 XX 1234 (Bike)'),
-          ),
-        ),
-      ],
     );
   }
 }
