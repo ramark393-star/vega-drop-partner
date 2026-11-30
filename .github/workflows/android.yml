@@ -3,7 +3,7 @@ name: Build VEGA DROP Android
 'on':
   push:
     branches:
-      - main
+    - main
   workflow_dispatch:
 
 jobs:
@@ -11,68 +11,75 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+    - name: Checkout
+      uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+    - name: Setup Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
+    - name: Setup Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        channel: 'stable'
 
-      - name: Create Android project
-        run: flutter create --platforms=android --org com.vega.drop .
+    - name: Create Android project
+      run: flutter create --platforms=android --org com.vega.drop .
 
-      - name: Check Firebase config
-        run: |
-          if [ -f google-services.json ]; then
-            mkdir -p android/app
-            cp google-services.json android/app/google-services.json
+    - name: Add Android Permissions
+      run: |
+        MANIFEST="android/app/src/main/AndroidManifest.xml"
+        if [ -f "$MANIFEST" ]; then
+          sed -i '/<application/i \    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>' "$MANIFEST"
+        fi
+
+    - name: Check Firebase config
+      run: |
+        if [ -f google-services.json ]; then
+          mkdir -p android/app
+          cp google-services.json android/app/google-services.json
+        fi
+
+    - name: Configure Android Gradle and Plugins
+      run: |
+        if [ -f android/app/build.gradle ]; then
+          echo 'android { lintOptions { checkReleaseBuilds false; abortOnError false } }' >> android/app/build.gradle
+        fi
+        if [ -f android/app/google-services.json ]; then
+          if [ -f android/settings.gradle ] && ! grep -q "plugins {" android/settings.gradle; then
+            sed -i '/plugins {/a \        id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
           fi
-
-      - name: Configure Android Gradle and Plugins
-        run: |
+          if [ -f android/build.gradle ] && grep -q "dependencies {" android/build.gradle; then
+            sed -i '/dependencies {/a \        classpath '\''com.google.gms.google-services:4.4.1'\''' android/build.gradle
+          fi
           if [ -f android/app/build.gradle ]; then
-            echo 'android { lintOptions { checkReleaseBuilds false; abortOnError false } }' >> android/app/build.gradle
-          fi
-          if [ -f android/app/google-services.json ]; then
-            if [ -f android/settings.gradle ] && grep -q "plugins {" android/settings.gradle; then
-              sed -i '/plugins {/a \    id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
-            fi
-            if [ -f android/build.gradle ] && grep -q "dependencies {" android/build.gradle; then
-              sed -i '/dependencies {/a \        classpath '\''com.google.gms:google-services:4.4.1'\''' android/build.gradle
-            fi
-            if [ -f android/app/build.gradle ]; then
-              if grep -q "plugins {" android/app/build.gradle; then
-                sed -i '/plugins {/a \    id "com.google.gms.google-services"' android/app/build.gradle
-              else
-                echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
-              fi
+            if grep -q "plugins {" android/app/build.gradle; then
+              sed -i '/plugins {/a \    id "com.google.gms.google-services"' android/app/build.gradle
+            else
+              echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
             fi
           fi
+        fi
 
-      - name: Get packages
-        run: flutter pub get
+    - name: Get packages
+      run: flutter pub get
 
-      - name: Build APK
-        run: flutter build apk --release
+    - name: Build APK
+      run: flutter build apk --release
 
-      - name: Build AAB
-        run: flutter build appbundle --release
+    - name: Build AAB
+      run: flutter build appbundle --release
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: VEGA-DROP-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: VEGA-DROP-APK
+        path: build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: VEGA-DROP-AAB
-          path: build/app/outputs/bundle/release/app-release.aab
+    - name: Upload AAB
+      uses: actions/upload-artifact@v4
+      with:
+        name: VEGA-DROP-AAB
+        path: build/app/outputs/bundle/release/app-release.aab
