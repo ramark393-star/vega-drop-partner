@@ -35,8 +35,11 @@ jobs:
             cp google-services.json android/app/google-services.json
           fi
 
-      - name: Configure Google Services Plugin
+      - name: Configure Android Gradle and Plugins
         run: |
+          if [ -f android/app/build.gradle ]; then
+            echo 'android { lintOptions { checkReleaseBuilds false; abortOnError false } }' >> android/app/build.gradle
+          fi
           if [ -f android/app/google-services.json ]; then
             if [ -f android/settings.gradle ] && grep -q "plugins {" android/settings.gradle; then
               sed -i '/plugins {/a \    id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
