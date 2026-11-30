@@ -67,7 +67,7 @@ class _PartnerHomePageState extends State<PartnerHomePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Column(
-          crossAxisAlignment: CrossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('VEGA DROP', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
             Text('PARTNER • విజయవాడ', style: TextStyle(fontSize: 11, color: Colors.white70)),
@@ -77,7 +77,7 @@ class _PartnerHomePageState extends State<PartnerHomePage> {
           IconButton(
             tooltip: 'Notifications',
             onPressed: () => showMessage('కొత్త నోటిఫికేషన్లు లేవు • No new notifications'),
-            icon: const Icon(Icons.notifications_outlined),
+            icon: Icon(Icons.notifications_outlined),
           ),
         ],
       ),
@@ -105,7 +105,7 @@ class _PartnerHomePageState extends State<PartnerHomePage> {
             borderRadius: BorderRadius.circular(20),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('నమస్కారం, Partner! / Hello, Partner!',
                 style: TextStyle(color: Colors.white70, fontSize: 14)),
@@ -152,7 +152,7 @@ class _PartnerHomePageState extends State<PartnerHomePage> {
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('ప్రస్తుత ఆర్డర్ • Active Order',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: navy)),
