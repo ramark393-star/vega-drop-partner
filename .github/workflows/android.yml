@@ -25,6 +25,9 @@ jobs:
           flutter-version: '3.29.0'
           channel: 'stable'
 
+      - name: Create Android Project Structure
+        run: flutter create . --platforms=android --org=com.vegadrop.partner
+
       - name: Install dependencies
         run: flutter pub get
 
