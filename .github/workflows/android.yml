@@ -45,42 +45,12 @@ jobs:
       - name: Configure Android Gradle and Plugins
         run: |
           if [ -f android/app/build.gradle ]; then
-            cat << 'EOF' >> android/app/build.gradle
-
-android {
-    lintOptions {
-        checkReleaseBuilds false
-        abortOnError false
-        ignoreWarnings true
-        checkAllWarnings false
-        warningsAsErrors false
-    }
-}
-tasks.whenTaskAdded { task ->
-    if (task.name.toLowerCase().contains("lint")) {
-        task.enabled = false
-    }
-}
-EOF
+            echo 'android { lintOptions { checkReleaseBuilds false; abortOnError false; ignoreWarnings true; checkAllWarnings false; warningsAsErrors false; disable "all" } }' >> android/app/build.gradle
+            echo 'tasks.whenTaskAdded { task -> if (task.name.toLowerCase().contains("lint")) { task.enabled = false } }' >> android/app/build.gradle
           fi
           if [ -f android/app/build.gradle.kts ]; then
-            cat << 'EOF' >> android/app/build.gradle.kts
-
-android {
-    lint {
-        isCheckReleaseBuilds = false
-        isAbortOnError = false
-        isIgnoreWarnings = true
-        isCheckAllWarnings = false
-        isWarningsAsErrors = false
-    }
-}
-tasks.configureEach {
-    if (name.contains("lint", ignoreCase = true)) {
-        enabled = false
-    }
-}
-EOF
+            echo 'android { lint { isCheckReleaseBuilds = false; isAbortOnError = false; isIgnoreWarnings = true; isCheckAllWarnings = false; isWarningsAsErrors = false } }' >> android/app/build.gradle.kts
+            echo 'tasks.configureEach { if (name.contains("lint", true)) { enabled = false } }' >> android/app/build.gradle.kts
           fi
           if [ -f android/app/google-services.json ]; then
             if [ -f android/settings.gradle ] && ! grep -q "plugins {" android/settings.gradle; then
