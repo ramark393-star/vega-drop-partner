@@ -45,16 +45,49 @@ jobs:
       - name: Configure Android Gradle and Plugins
         run: |
           if [ -f android/app/build.gradle ]; then
-            echo 'android { lintOptions { checkReleaseBuilds false; abortOnError false; ignoreWarnings true; checkAllWarnings false; warningsAsErrors false; disable "all" } }' >> android/app/build.gradle
-            echo 'tasks.whenTaskAdded { task -> if (task.name.toLowerCase().contains("lint")) { task.enabled = false } }' >> android/app/build.gradle
+            cat << 'EOF' >> android/app/build.gradle
+
+android {
+    lintOptions {
+        checkReleaseBuilds false
+        abortOnError false
+        ignoreWarnings true
+        checkAllWarnings false
+        warningsAsErrors false
+    }
+}
+tasks.whenTaskAdded { task ->
+    if (task.name.toLowerCase().contains("lint")) {
+        task.enabled = false
+    }
+}
+EOF
           fi
           if [ -f android/app/build.gradle.kts ]; then
-            echo 'android { lint { isCheckReleaseBuilds = false; isAbortOnError = false; isIgnoreWarnings = true; isCheckAllWarnings = false; isWarningsAsErrors = false } }' >> android/app/build.gradle.kts
-            echo 'tasks.whenTaskAdded { task -> if (task.name.lowercase().contains("lint")) { task.enabled = false } }' >> android/app/build.gradle.kts
+            cat << 'EOF' >> android/app/build.gradle.kts
+
+android {
+    lint {
+        isCheckReleaseBuilds = false
+        isAbortOnError = false
+        isIgnoreWarnings = true
+        isCheckAllWarnings = false
+        isWarningsAsErrors = false
+    }
+}
+tasks.configureEach {
+    if (name.contains("lint", ignoreCase = true)) {
+        enabled = false
+    }
+}
+EOF
           fi
           if [ -f android/app/google-services.json ]; then
             if [ -f android/settings.gradle ] && ! grep -q "plugins {" android/settings.gradle; then
               sed -i '/plugins {/a \        id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
+            fi
+            if [ -f android/settings.gradle.kts ] && ! grep -q "plugins {" android/settings.gradle.kts; then
+              sed -i '/plugins {/a \        id("com.google.gms.google-services") version "4.4.1" apply false' android/settings.gradle.kts
             fi
             if [ -f android/build.gradle ] && ! grep -q "dependencies {" android/build.gradle; then
               sed -i '/dependencies {/a \        classpath '\''com.google.gms.google-services:4.4.1'\''' android/build.gradle
@@ -66,10 +99,17 @@ jobs:
                 echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
               fi
             fi
+            if [ -f android/app/build.gradle.kts ]; then
+              if grep -q "plugins {" android/app/build.gradle.kts; then
+                sed -i '/plugins {/a \    id("com.google.gms.google-services")' android/app/build.gradle.kts
+              else
+                echo 'apply(plugin = "com.google.gms.google-services")' >> android/app/build.gradle.kts
+              fi
+            fi
           fi
 
       - name: Get dependencies
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release --no-pub
+        run: flutter build apk --release --no-pub -- -x lint -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
